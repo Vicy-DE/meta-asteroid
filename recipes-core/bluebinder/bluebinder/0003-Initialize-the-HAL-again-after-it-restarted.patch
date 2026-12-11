@@ -1,4 +1,4 @@
-From b760e827aeaae82bbd7f10b8f26e44f401a735a5 Mon Sep 17 00:00:00 2001
+From 5af0f8fe7e98a93b1d95ffc50bd094b6afbe1d86 Mon Sep 17 00:00:00 2001
 From: Vicy-DE <maier_victor@web.de>
 Date: Fri, 11 Dec 2026 22:37:08 +0100
 Subject: [PATCH] Initialize the HAL again after it restarted
@@ -20,11 +20,11 @@ it up again, as for any controller error.
 Upstream-Status: Pending
 Signed-off-by: Vicy-DE <maier_victor@web.de>
 ---
- bluebinder.c | 25 ++++++++++++++++++++++++-
- 1 file changed, 24 insertions(+), 1 deletion(-)
+ bluebinder.c | 28 +++++++++++++++++++++++++++-
+ 1 file changed, 27 insertions(+), 1 deletion(-)
 
 diff --git a/bluebinder.c b/bluebinder.c
-index 9353d8e..549842f 100644
+index 9353d8e..692887d 100644
 --- a/bluebinder.c
 +++ b/bluebinder.c
 @@ -245,6 +245,7 @@ struct proxy {
@@ -35,7 +35,15 @@ index 9353d8e..549842f 100644
  
      int death_id;
  
-@@ -778,7 +779,17 @@ binder_remote_died(
+@@ -533,6 +534,7 @@ configure_bt(
+ 
+         fprintf(stderr, "Turning bluetooth off\n");
+         proxy->bluetooth_hal_initialized = FALSE;
++        proxy->reset_host_on_init = FALSE;
+ 
+         reply = gbinder_client_transact_sync_reply(proxy->binder_client,
+             proxy->protocol->tx_close, NULL, &status);
+@@ -778,7 +780,17 @@ binder_remote_died(
  
      proxy->binder_client = gbinder_client_new(proxy->remote, proxy->protocol->service_iface);
  
@@ -54,7 +62,13 @@ index 9353d8e..549842f 100644
  
      return;
  
-@@ -1018,6 +1029,18 @@ bluebinder_callbacks_transact(
+@@ -1013,11 +1025,25 @@ bluebinder_callbacks_transact(
+ 
+             if (!is_success) {
+                 proxy->bluetooth_hal_initialized = FALSE;
++                proxy->reset_host_on_init = FALSE;
+                 fprintf(stderr, "Bluetooth binder service failed\n");
+                 /* we need to tell BT service that we properly handled Status::INITIALIZATION_ERROR */
              } else {
                  proxy->bluetooth_hal_initialized = TRUE;
                  fprintf(stderr, "Bluetooth binder initialized successfully\n");
@@ -67,6 +81,7 @@ index 9353d8e..549842f 100644
 +                    static const uint8_t hw_error[] = { HCI_EVENT_PKT, 0x10, 0x01, 0x00 };
 +
 +                    proxy->reset_host_on_init = FALSE;
++                    proxy->host_len = 0;
 +                    fprintf(stderr, "Asking the host to reset the restarted controller\n");
 +                    dev_write_packet(proxy, (void *) hw_error, sizeof(hw_error));
 +                }
