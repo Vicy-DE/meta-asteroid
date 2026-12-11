@@ -4,13 +4,13 @@ LICENSE = "BSD-3-Clause & LGPL-2.1-or-later"
 LIC_FILES_CHKSUM = "file://src/qml/MainScreen.qml;beginline=1;endline=29;md5=dc9980ea8441655e2d7b323a30b7172d \
                     file://lipstick/LICENSE.LGPL;md5=fbc093901857fcd118f065f900982c24"
 
-SRC_URI = "git://github.com/AsteroidOS/asteroid-launcher.git;protocol=https;branch=master \
+SRC_URI = "git://github.com/Vicy-DE/asteroid-launcher.git;protocol=https;branch=hoki-lowpower \
     file://asteroid-launcher.service \
     file://asteroid-launcher-precondition \
     file://qt6-hidpi.conf \
     file://Notifications/"
 SRC_URI:append:hybris-machine = " file://asteroid-launcher-precondition-hybris "
-SRCREV = "09d275c8889baf72556e98822cd8074d15dc029b"
+SRCREV = "3db8cf4485f55dba329609700bf90e5dc4254423"
 PV = "2.1+196+git"
 PE = "1"
 PR = "r1"
