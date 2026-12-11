@@ -1,6 +1,8 @@
 [Unit]
 Description=Set the kernel time zone from the system time zone
 ConditionPathExists=/etc/localtime
+# The offset depends on the date, so wait for the clock to be restored.
+After=swclock-offset-boot.service time-set.target
 
 [Service]
 Type=oneshot
