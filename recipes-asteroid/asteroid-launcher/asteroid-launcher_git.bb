@@ -10,7 +10,7 @@ SRC_URI = "git://github.com/Vicy-DE/asteroid-launcher.git;protocol=https;branch=
     file://qt6-hidpi.conf \
     file://Notifications/"
 SRC_URI:append:hybris-machine = " file://asteroid-launcher-precondition-hybris "
-SRCREV = "3db8cf4485f55dba329609700bf90e5dc4254423"
+SRCREV = "3dd302344eb310ed01a427b44e49f5281aa71f7a"
 PV = "2.1+196+git"
 PE = "1"
 PR = "r1"
