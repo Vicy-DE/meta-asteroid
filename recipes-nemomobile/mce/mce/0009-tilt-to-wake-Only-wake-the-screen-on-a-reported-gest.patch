@@ -1,36 +1,67 @@
-From d79598722dda6674ef3a0babb91789d8247d0611 Mon Sep 17 00:00:00 2001
+From 5b09052d8a4e3be09f8b69a930d22c298d6e9eb0 Mon Sep 17 00:00:00 2001
 From: Vicy-DE <maier_victor@web.de>
-Date: Fri, 11 Dec 2026 08:11:09 +0100
+Date: Fri, 11 Dec 2026 08:28:19 +0100
 Subject: [PATCH] tilt-to-wake: Only wake the screen on a reported gesture
 
 The wrist gesture callback also runs for the reset, restore and repeat
 notifications that come from (re)connecting to sensorfwd, and turned
-the screen on for each of them. Inject the tilt-to-wake gesture only
-for samples reported by the sensor.
+the screen on for each of them. The value read when the sensor is
+started was passed on as a sample too, so the screen also came on each
+time mce or sensorfwd started. Inject the tilt-to-wake gesture only for
+gestures reported by the sensor.
 
 The event was allocated for every call and never freed. The keypress
-datapipe neither caches nor keeps the event, so use one on the stack.
+datapipe neither caches nor keeps the event, so use one on the stack,
+with a timestamp: user activity is rate limited by it.
 
 Upstream-Status: Pending
 ---
- mce-sensorfw.c | 13 +++++++------
- 1 file changed, 7 insertions(+), 6 deletions(-)
+ mce-sensorfw.c | 32 ++++++++++++++++++++------------
+ 1 file changed, 20 insertions(+), 12 deletions(-)
 
 diff --git a/mce-sensorfw.c b/mce-sensorfw.c
-index 7c49104..fffa060 100644
+index 7c49104..1cad1ee 100644
 --- a/mce-sensorfw.c
 +++ b/mce-sensorfw.c
-@@ -2192,7 +2192,8 @@ sfw_backend_wrist_sample_cb(sfw_plugin_t *plugin, sfw_notify_t type, const void
+@@ -36,6 +36,7 @@
+ #include <linux/input.h>
+ 
+ #include <sys/socket.h>
++#include <sys/time.h>
+ #include <sys/un.h>
+ 
+ #include <stdio.h>
+@@ -1630,12 +1631,12 @@ sfw_backend_wrist_value_cb(sfw_plugin_t *plugin, DBusMessageIter *data)
+                                 DBUS_TYPE_INVALID) )
+         goto EXIT;
+ 
+-    const sfw_sample_wrist_t sample = {
+-        .wrist_timestamp = tck,
+-        .wrist_tilted    = (val < 1) ? true : false,
+-    };
+-
+-    sfw_plugin_handle_sample(plugin, &sample);
++    /* The wrist gesture is an event without a current state. Passing
++     * the value read when the sensor is started on as a sample would
++     * wake the screen each time mce or sensorfwd starts. */
++    (void)plugin;
++    (void)tck;
++    (void)val;
+ 
+     ack = true;
+ EXIT:
+@@ -2192,7 +2193,9 @@ sfw_backend_wrist_sample_cb(sfw_plugin_t *plugin, sfw_notify_t type, const void
  
      static bool     tracking_active = false;
  
 -    struct input_event *ev;
 +    struct input_event  event = { .type = EV_MSC, .code = MSC_GESTURE, .value = GESTURE_TILT_TO_WAKE };
 +    struct input_event *ev    = &event;
++    struct timeval      tv    = { 0, 0 };
  
      (void)plugin;
      const sfw_sample_wrist_t *sample = sampledata;
-@@ -2237,14 +2238,14 @@ sfw_backend_wrist_sample_cb(sfw_plugin_t *plugin, sfw_notify_t type, const void
+@@ -2237,14 +2240,19 @@ sfw_backend_wrist_sample_cb(sfw_plugin_t *plugin, sfw_notify_t type, const void
          sfw_notify_wrist_cb(sample->wrist_tilted);
      }
  
@@ -47,6 +78,11 @@ index 7c49104..fffa060 100644
 -    ev->code  = MSC_GESTURE;
 -    ev->value = GESTURE_TILT_TO_WAKE;
 - 
++    /* Same clock as evdev events, used to rate limit activity */
++    gettimeofday(&tv, NULL);
++    ev->input_event_sec  = tv.tv_sec;
++    ev->input_event_usec = tv.tv_usec;
++
      evin_iomon_generate_activity(ev, true, true);
  
      submode_t submode = mce_get_submode_int32();
