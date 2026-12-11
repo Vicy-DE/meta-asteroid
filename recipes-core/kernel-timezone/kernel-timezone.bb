@@ -1,6 +1,7 @@
 SUMMARY = "Set the kernel time zone from the system time zone"
 DESCRIPTION = "systemd leaves the kernel time zone at UTC on boot. Android HALs read it \
-through bionic's gettimeofday(), so set it at boot and on time zone and clock changes."
+through bionic's gettimeofday(), so set it at boot, on time zone changes and every hour \
+for daylight saving time transitions."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-3.0-only;md5=c79ff39f19dfec6d293b95dea7b07891"
 

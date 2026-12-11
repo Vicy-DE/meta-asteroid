@@ -1,9 +1,12 @@
 [Unit]
-Description=Set the kernel time zone on time zone and clock changes
+Description=Set the kernel time zone on time zone changes and DST transitions
 
 [Timer]
 OnTimezoneChange=true
-OnClockChange=true
+# Daylight saving time transitions change the UTC offset without a time zone
+# change. They happen on the hour, so check shortly after every full hour.
+# OnClockChange is not used: it also fires on every resume from suspend.
+OnCalendar=*-*-* *:00:05
 
 [Install]
 WantedBy=timers.target
