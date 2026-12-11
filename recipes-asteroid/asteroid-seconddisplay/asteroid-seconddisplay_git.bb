@@ -8,7 +8,7 @@ LICENSE = "GPL-3.0-only & GPL-3.0-or-later"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
 SRC_URI = "git://github.com/Vicy-DE/asteroid-coprocessor.git;protocol=https;branch=hoki-lowpower"
-SRCREV = "6bba607dcbb19964cf32cf30a0b363d77309a19b"
+SRCREV = "71b484ee439ede6529fb4f58db57a8d6eab2de14"
 PV = "1.0.0+git"
 
 inherit qt6-cmake pkgconfig
