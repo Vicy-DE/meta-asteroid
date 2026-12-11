@@ -1,0 +1,52 @@
+From d79598722dda6674ef3a0babb91789d8247d0611 Mon Sep 17 00:00:00 2001
+From: Vicy-DE <maier_victor@web.de>
+Date: Fri, 11 Dec 2026 08:11:09 +0100
+Subject: [PATCH] tilt-to-wake: Only wake the screen on a reported gesture
+
+The wrist gesture callback also runs for the reset, restore and repeat
+notifications that come from (re)connecting to sensorfwd, and turned
+the screen on for each of them. Inject the tilt-to-wake gesture only
+for samples reported by the sensor.
+
+The event was allocated for every call and never freed. The keypress
+datapipe neither caches nor keeps the event, so use one on the stack.
+
+Upstream-Status: Pending
+---
+ mce-sensorfw.c | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/mce-sensorfw.c b/mce-sensorfw.c
+index 7c49104..fffa060 100644
+--- a/mce-sensorfw.c
++++ b/mce-sensorfw.c
+@@ -2192,7 +2192,8 @@ sfw_backend_wrist_sample_cb(sfw_plugin_t *plugin, sfw_notify_t type, const void
+ 
+     static bool     tracking_active = false;
+ 
+-    struct input_event *ev;
++    struct input_event  event = { .type = EV_MSC, .code = MSC_GESTURE, .value = GESTURE_TILT_TO_WAKE };
++    struct input_event *ev    = &event;
+ 
+     (void)plugin;
+     const sfw_sample_wrist_t *sample = sampledata;
+@@ -2237,14 +2238,14 @@ sfw_backend_wrist_sample_cb(sfw_plugin_t *plugin, sfw_notify_t type, const void
+         sfw_notify_wrist_cb(sample->wrist_tilted);
+     }
+ 
+-    ev = malloc(sizeof(struct input_event));
++    /* Only a gesture reported by the sensor wakes the screen. Resets,
++     * restores and repeats come from (re)connecting to sensorfwd, for
++     * example after resume, and are not a gesture. */
++    if( type != NOTIFY_SENSORD && type != NOTIFY_EVDEV )
++        goto EXIT;
+ 
+     mce_log(LL_DEVEL, "tilt-to-wake gesture from wrist gesture");
+ 
+-    ev->type  = EV_MSC;
+-    ev->code  = MSC_GESTURE;
+-    ev->value = GESTURE_TILT_TO_WAKE;
+- 
+     evin_iomon_generate_activity(ev, true, true);
+ 
+     submode_t submode = mce_get_submode_int32();
