@@ -1,4 +1,4 @@
-From edc40ed76b09de86e655a3c93012b7192df123ff Mon Sep 17 00:00:00 2001
+From 12d24a23a4e001b5ed3b3c525fbff9e89b1cb215 Mon Sep 17 00:00:00 2001
 From: Vicy-DE <maier_victor@web.de>
 Date: Fri, 11 Dec 2026 22:09:26 +0100
 Subject: [PATCH] Add blood oxygen saturation (SpO2) sensor with hybris adaptor
@@ -13,16 +13,19 @@ that setting the adaptor finds no sensor, so the sensor is off by
 default (spo2sensor=False) and devices enable it in their config.
 
 The adaptor reports the saturation in percent from data[spo2/value_index]
-(default 0). A sensor whose range ends at 1 reports fractions, which get
-scaled by 100; spo2/scale overrides that. Values outside 1-100, which
-vendors send while there is no reading, are dropped.
+(default 0) times spo2/scale (default 1) and drops values outside 1-100,
+which vendors send while there is no reading yet. Vendors also report
+running estimates while a measurement converges: with
+spo2/confidence_index set, values below spo2/min_confidence are dropped,
+and with spo2/status_index set, only values whose status is
+spo2/final_status, the result of a measurement, are reported.
 
 Upstream-Status: Pending
 Signed-off-by: Vicy-DE <maier_victor@web.de>
 ---
  adaptors/adaptors.pro                         |   1 +
- .../hybrisspo2adaptor/hybrisspo2adaptor.cpp   | 100 +++++++++++++++
- .../hybrisspo2adaptor/hybrisspo2adaptor.h     |  67 ++++++++++
+ .../hybrisspo2adaptor/hybrisspo2adaptor.cpp   | 111 ++++++++++++++++
+ .../hybrisspo2adaptor/hybrisspo2adaptor.h     |  72 +++++++++++
  .../hybrisspo2adaptor/hybrisspo2adaptor.pro   |  13 ++
  .../hybrisspo2adaptorplugin.cpp               |  31 +++++
  .../hybrisspo2adaptorplugin.h                 |  35 ++++++
@@ -39,7 +42,7 @@ Signed-off-by: Vicy-DE <maier_victor@web.de>
  sensors/spo2sensor/spo2sensor.pro             |  19 +++
  sensors/spo2sensor/spo2sensor_a.cpp           |  36 ++++++
  sensors/spo2sensor/spo2sensor_a.h             |  52 ++++++++
- 19 files changed, 861 insertions(+)
+ 19 files changed, 877 insertions(+)
  create mode 100644 adaptors/hybrisspo2adaptor/hybrisspo2adaptor.cpp
  create mode 100644 adaptors/hybrisspo2adaptor/hybrisspo2adaptor.h
  create mode 100644 adaptors/hybrisspo2adaptor/hybrisspo2adaptor.pro
@@ -69,10 +72,10 @@ index 17dd2bf..fdcff13 100644
  # split like this as Sailfish only installs hybris plugins
 diff --git a/adaptors/hybrisspo2adaptor/hybrisspo2adaptor.cpp b/adaptors/hybrisspo2adaptor/hybrisspo2adaptor.cpp
 new file mode 100644
-index 0000000..d9f1486
+index 0000000..841934a
 --- /dev/null
 +++ b/adaptors/hybrisspo2adaptor/hybrisspo2adaptor.cpp
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,111 @@
 +/****************************************************************************
 +**
 +** Copyright (C) 2013 Jolla Ltd
@@ -121,12 +124,19 @@ index 0000000..d9f1486
 +    valueIndex = SensorFrameworkConfig::configuration()->value<int>("spo2/value_index", 0);
 +    if (valueIndex < 0 || valueIndex > 15)
 +        valueIndex = 0;
-+    // Saturation as a fraction (range 0 - 1) or in percent.
-+    scale = SensorFrameworkConfig::configuration()->value<float>("spo2/scale", 0);
-+    if (scale <= 0) {
-+        const qreal range = maxRange();
-+        scale = (range > 0 && range <= 1.0) ? 100.0f : 1.0f;
-+    }
++    scale = SensorFrameworkConfig::configuration()->value<float>("spo2/scale", 1);
++    if (scale <= 0)
++        scale = 1;
++    // Vendors report running estimates with a confidence.
++    confidenceIndex = SensorFrameworkConfig::configuration()->value<int>("spo2/confidence_index", -1);
++    if (confidenceIndex > 15)
++        confidenceIndex = -1;
++    minConfidence = SensorFrameworkConfig::configuration()->value<float>("spo2/min_confidence", 0);
++    // Or they mark the result of a measurement with a status.
++    statusIndex = SensorFrameworkConfig::configuration()->value<int>("spo2/status_index", -1);
++    if (statusIndex > 15)
++        statusIndex = -1;
++    finalStatus = SensorFrameworkConfig::configuration()->value<int>("spo2/final_status", 0);
 +}
 +
 +HybrisSpo2Adaptor::~HybrisSpo2Adaptor()
@@ -166,6 +176,10 @@ index 0000000..d9f1486
 +    const float value = values[valueIndex] * scale;
 +    if (!(value >= 1.0f && value <= 100.0f))
 +        return;
++    if (confidenceIndex >= 0 && values[confidenceIndex] < minConfidence)
++        return;
++    if (statusIndex >= 0 && int(values[statusIndex]) != finalStatus)
++        return;
 +
 +    TimedUnsigned *d = buffer->nextSlot();
 +    d->timestamp_ = quint64(data.timestamp * .001);
@@ -175,10 +189,10 @@ index 0000000..d9f1486
 +}
 diff --git a/adaptors/hybrisspo2adaptor/hybrisspo2adaptor.h b/adaptors/hybrisspo2adaptor/hybrisspo2adaptor.h
 new file mode 100644
-index 0000000..5504ad6
+index 0000000..6e5028a
 --- /dev/null
 +++ b/adaptors/hybrisspo2adaptor/hybrisspo2adaptor.h
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,72 @@
 +/****************************************************************************
 +**
 +** Copyright (C) 2013 Jolla Ltd
@@ -215,9 +229,10 @@ index 0000000..5504ad6
 + *
 + * Android has no standard sensor type for SpO2, so vendors expose it as a
 + * private type. Set its number with spo2/hybris_sensor_type; without it the
-+ * adaptor finds no sensor. Provides the saturation in percent: values of a
-+ * sensor with a range up to 1 are fractions and get scaled by 100, which
-+ * spo2/scale overrides.
++ * adaptor finds no sensor. Provides the saturation in percent from
++ * data[spo2/value_index] times spo2/scale. With spo2/confidence_index set,
++ * values with a confidence below spo2/min_confidence are dropped; with
++ * spo2/status_index set, only values whose status is spo2/final_status.
 + */
 +class HybrisSpo2Adaptor : public HybrisAdaptor
 +{
@@ -243,6 +258,10 @@ index 0000000..5504ad6
 +    QByteArray powerStatePath;
 +    int valueIndex;
 +    float scale;
++    int confidenceIndex;
++    float minConfidence;
++    int statusIndex;
++    int finalStatus;
 +
 +};
 +#endif
