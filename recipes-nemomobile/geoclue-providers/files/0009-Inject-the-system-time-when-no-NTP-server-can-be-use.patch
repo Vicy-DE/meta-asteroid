@@ -1,0 +1,98 @@
+From 51707c013550ece2e0375d02e523c9a6a8f889be Mon Sep 17 00:00:00 2001
+From: Vicy-DE <maier_victor@web.de>
+Date: Wed, 16 Dec 2026 10:20:08 +0100
+Subject: [PATCH] Inject the system time when no NTP server can be used
+
+Without a network the engine got no time at all. Once ConnMan has
+synchronized the clock, the system time is good to the maximum error
+the kernel keeps, which grows by 0.5 ms a second until the next
+synchronization. Inject it when positioning starts, unless NTP
+injection is forced, and when the engine asks for the time and no time
+server is available. A clock that is not synchronized is not injected.
+
+Upstream-Status: Pending
+---
+ hybrisprovider.cpp | 28 ++++++++++++++++++++++++++++
+ hybrisprovider.h   |  1 +
+ 2 files changed, 29 insertions(+)
+
+diff --git a/hybrisprovider.cpp b/hybrisprovider.cpp
+index 2f0dd71..7171253 100644
+--- a/hybrisprovider.cpp
++++ b/hybrisprovider.cpp
+@@ -38,6 +38,7 @@
+ 
+ #include <strings.h>
+ #include <sys/time.h>
++#include <sys/timex.h>
+ 
+ Q_DECLARE_METATYPE(QHostAddress)
+ 
+@@ -570,12 +571,14 @@ void HybrisProvider::injectUtcTime()
+     NetworkService *service = m_networkManager->defaultRoute();
+     if (!service) {
+         qCDebug(lcGeoclueHybris) << "No default network service";
++        injectSystemTime();
+         return;
+     }
+ 
+     m_ntpServers = service->timeservers();
+     if (m_ntpServers.isEmpty()) {
+         qCDebug(lcGeoclueHybris) << service->name() << "doesn't advertise time servers";
++        injectSystemTime();
+         return;
+     } else {
+         qCDebug(lcGeoclueHybris) << "Available time servers:" << m_ntpServers;
+@@ -592,6 +595,28 @@ void HybrisProvider::injectUtcTime()
+     sendNtpRequest();
+ }
+ 
++void HybrisProvider::injectSystemTime()
++{
++    // Only a clock synchronized over the network helps the engine. The kernel
++    // knows whether it is and how far it may have drifted since.
++    struct timex tx;
++    bzero(&tx, sizeof(tx));
++    if (adjtimex(&tx) == TIME_ERROR) {
++        qCDebug(lcGeoclueHybris) << "System time is not synchronized";
++        return;
++    }
++
++    timespec ticks;
++    clock_gettime(CLOCK_BOOTTIME, &ticks);
++    qint64 reference = 1000*ticks.tv_sec + ticks.tv_nsec/1000000;
++    qint64 time = QDateTime::currentMSecsSinceEpoch();
++    int certainty = tx.maxerror / 1000 + 100;
++
++    qCDebug(lcGeoclueHybris) << "Injecting system time" << time << reference << certainty;
++
++    m_backend->gnssInjectTime(time, reference, certainty);
++}
++
+ struct NtpShort {
+     quint16 seconds;
+     quint16 fraction;
+@@ -1051,8 +1076,11 @@ void HybrisProvider::startPositioningIfNeeded()
+         }
+         if (m_useForcedNtpInject) {
+             injectUtcTime();
++            return;
+         }
+     }
++
++    injectSystemTime();
+ }
+ 
+ void HybrisProvider::stopPositioningIfNeeded()
+diff --git a/hybrisprovider.h b/hybrisprovider.h
+index db5e957..726f512 100644
+--- a/hybrisprovider.h
++++ b/hybrisprovider.h
+@@ -127,6 +127,7 @@ private slots:
+     void injectPosition(int fields, int timestamp, double latitude, double longitude,
+                         double altitude, const Accuracy &accuracy);
+     void injectUtcTime();
++    void injectSystemTime();
+     void sendNtpRequest(const QHostInfo &host);
+     void handleNtpResponse();
+     void xtraDownloadRequest();

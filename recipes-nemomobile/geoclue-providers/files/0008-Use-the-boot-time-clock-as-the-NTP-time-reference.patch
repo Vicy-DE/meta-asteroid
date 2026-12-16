@@ -1,0 +1,37 @@
+From bdb9a1007c3aeb440d638d5dbf34976dc476b4d2 Mon Sep 17 00:00:00 2001
+From: Vicy-DE <maier_victor@web.de>
+Date: Wed, 16 Dec 2026 10:20:08 +0100
+Subject: [PATCH] Use the boot time clock as the NTP time reference
+
+The GNSS HAL takes the time reference as Android's elapsedRealtime,
+which keeps counting while the device sleeps. CLOCK_MONOTONIC does not,
+so on a device that had been suspended the injected time was ahead by
+all the time spent asleep since boot.
+
+Upstream-Status: Pending
+---
+ hybrisprovider.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/hybrisprovider.cpp b/hybrisprovider.cpp
+index 437077d..2f0dd71 100644
+--- a/hybrisprovider.cpp
++++ b/hybrisprovider.cpp
+@@ -654,7 +654,7 @@ void HybrisProvider::sendNtpRequest(const QHostInfo &host)
+     gettimeofday(&ntpRequestTime, 0);
+ 
+     timespec ticks;
+-    clock_gettime(CLOCK_MONOTONIC, &ticks);
++    clock_gettime(CLOCK_BOOTTIME, &ticks);
+     m_ntpRequestTicks = 1000*ticks.tv_sec + ticks.tv_nsec/1000000;
+ 
+     request.transmitTimestamp.set(ntpRequestTime);
+@@ -670,7 +670,7 @@ void HybrisProvider::handleNtpResponse()
+         NtpMessage response;
+ 
+         timespec ticks;
+-        clock_gettime(CLOCK_MONOTONIC, &ticks);
++        clock_gettime(CLOCK_BOOTTIME, &ticks);
+         qint64 ntpResponseTicks = 1000*ticks.tv_sec + ticks.tv_nsec/1000000;
+ 
+         QHostAddress host;
