@@ -44,6 +44,10 @@ mount -t sysfs sys /sys
 mkdir -p /dev
 setup_devtmpfs ""
 
+# Kernel log on a USB serial port, only with asteroid.serial=N on the kernel
+# command line (see early-serial.sh)
+[ -x /early-serial ] && /early-serial start
+
 # Checks wether we need to start adbd for interactive debugging
 cat /proc/cmdline | grep debug-ramdisk
 if [ $? -ne 1 ] ; then
@@ -134,6 +138,9 @@ if [ ! -e $firmware_partition ] ; then
     mount -t auto -o ro /dev/$firmware_partition $BOOT_DIR/firmware
     mount --bind $BOOT_DIR/firmware /firmware
 fi
+
+# init.machine and the system set up USB themselves
+[ -x /early-serial ] && /early-serial stop
 
 if [ -x /init.machine ]; then
     info "Run machine specific init"
