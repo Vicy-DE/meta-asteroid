@@ -80,6 +80,14 @@ fi
 
 /usr/bin/psplash --angle $rotation --no-console-switch &
 
+# Only the recovery image has recovery-mode. It never starts the system.
+if [ -x /recovery-mode ]; then
+    /recovery-mode
+    info "Recovery ended unexpectedly, restarting"
+    sleep 5
+    reboot -f
+fi
+
 # Charge-only mode: when a charger switched the watch on, only charge. It ends
 # with a restart into the system or a power-off.
 if [ -x /charger-mode ] && /charger-mode --detect; then
