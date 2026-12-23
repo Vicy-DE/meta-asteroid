@@ -4,7 +4,7 @@ LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464"
 
 SRC_URI = "git://github.com/Vicy-DE/asteroid-virtualkeyboard.git;protocol=https;branch=round-keyboard"
-SRCREV = "d70ea9c817475b2b6971b01f514c2e82c9b3055e"
+SRCREV = "25d437e0c9608b851df6d0a5f5f0521c1b74c31c"
 PV = "1.0+git${SRCPV}"
 
 inherit qt6-cmake
